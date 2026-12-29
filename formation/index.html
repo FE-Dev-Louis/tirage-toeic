@@ -100,7 +100,11 @@ const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAl
 
 /* ---------- Contenu ---------- */
 const RANDOM = 'Au hasard';
-const REAL = ['Niveau A1', 'Niveau A2', 'Niveau B1', 'Niveau B2'];
+const REAL = ['Niveau B2', 'Niveau C1'];   // seuls niveaux possibles : le score visé ne descend jamais sous 785
+const ALL_LEVELS = ['Niveau A1', 'Niveau A2', 'Niveau B1', ...REAL];   // ceux qui défilent
+/* Échelle officielle TOEIC / CECRL : B1 dès 550, B2 dès 785, C1 dès 945 */
+const cefr = score => score >= 945 ? 'Niveau C1' : 'Niveau B2';
+const matches = (level, score) => !REAL.includes(level) || !Number(score) || cefr(Number(score)) === level;
 const JOKES = ['Niveau Brian is in the kitchen', 'Niveau KoutQueKout', 'Niveau My tailor is rich'];
 /* Autres thèmes possibles pour la ligne du niveau, avec leurs propres mots qui défilent */
 const THEMES = {
@@ -119,7 +123,7 @@ function pickSchool() {
 const LINES = [
   {name: 'Formation', ends: Object.keys(ODDS), roll: ['École de commerce', "École d'ingénieur", 'Licence', 'BTS', 'BUT', 'Prépa', 'Master', 'Mastère']},
   {ends: ['TOEIC'], roll: ['TOEFL', 'IELTS', 'Cambridge', 'Linguaskill']},
-  {name: 'Niveau', ends: [...REAL, ...REAL, ...REAL, 'Niveau KoutQueKout', 'Niveau KoutQueKout', 'Niveau My tailor is rich', 'Niveau My tailor is rich', 'Niveau Brian is in the kitchen'], roll: [...REAL, 'Niveau C1', ...JOKES]},
+  {name: 'Niveau', ends: [...Array(12).fill(REAL).flat(), 'Niveau KoutQueKout', 'Niveau KoutQueKout', 'Niveau My tailor is rich', 'Niveau My tailor is rich', 'Niveau Brian is in the kitchen'], roll: [...ALL_LEVELS, ...JOKES]},
   {name: 'Délai', ends: ['Dans 3 jours', 'Dans 7 jours'], roll: ['Dans 12 mois', 'Dans 6 mois', 'Dans 3 mois', 'Dans 1 mois', 'Dans 15 jours', 'Dans 10 jours', 'Dans 7 jours', 'Dans 3 jours', 'Demain']},
   {name: 'Score visé', ends: ['785', '850', '850', '900', '900', '950', '950'], roll: ['785', '820', '850', '880', '900', '950', '990']}
 ];
@@ -127,7 +131,7 @@ const LABEL = 'Score visé :', KEY = 'tirage-toeic-formation';
 let cfg = {stop: LINES.map(() => RANDOM), delay: 0, size: 1, school: false};   // school = la formation était-elle là au dernier tirage
 try {
   const s = JSON.parse(localStorage.getItem(KEY + '-menus')), old = JSON.parse(localStorage.getItem(KEY));
-  if (s?.stop?.length === LINES.length) cfg = {...cfg, ...s, stop: s.stop.map(v => v === 'Niveau Kout Qe Kout' ? 'Niveau KoutQueKout' : /toaster|^Dans (10 jours|15 jours|\d+ mois)$/.test(v) ? RANDOM : v)};  // choix retirés depuis
+  if (s?.stop?.length === LINES.length) cfg = {...cfg, ...s, stop: s.stop.map(v => v === 'Niveau Kout Qe Kout' ? 'Niveau KoutQueKout' : /toaster|^Niveau (A1|A2|B1)$|^Dans (10 jours|15 jours|\d+ mois)$/.test(v) ? RANDOM : v)};  // choix retirés depuis
   else if (old) { cfg.delay = old.delay ?? 0; cfg.size = old.size ?? 1; }   // réglages de la première version
 } catch {}
 const save = () => { try { localStorage.setItem(KEY + '-menus', JSON.stringify(cfg)); } catch {} };
@@ -227,7 +231,7 @@ function fit() {                 // rétrécit une ligne seulement si son texte 
   });
 }
 const REAL_ONLY = 'Vrais niveaux au hasard', JOKES_ONLY = 'Vannes au hasard';
-const list = i => THEMES[cfg.stop[i]] || (cfg.stop[i] === REAL_ONLY ? [...REAL, 'Niveau C1'] : LINES[i].roll);
+const list = i => THEMES[cfg.stop[i]] || (cfg.stop[i] === REAL_ONLY ? ALL_LEVELS : LINES[i].roll);
 function ends(i) {
   const c = cfg.stop[i];
   return c === RANDOM ? LINES[i].ends : c === REAL_ONLY ? REAL : c === JOKES_ONLY ? LINES[i].ends.filter(v => JOKES.includes(v)) : [c];
@@ -249,15 +253,13 @@ function sequence(i, n, end, before) {        // mélange sans répétition imm�
 }
 let result = null;               // dernier tirage, pour ne pas le ressortir et pour « Refaire le même »
 function draw() {
-  const out = [];
-  LINES.forEach((_, i) => {
-    if (!i) return out.push(cfg.stop[0] === RANDOM ? pickSchool() : cfg.stop[0]);
-    let pool = ends(i);
-    if (i === LAST && /\b(B2|C1)\b/.test(out[LAST - 2])) pool = pool.filter(v => !(Number(v) <= 850)).concat(pool.every(v => Number(v) <= 850) ? pool : []);  // viser 785 en étant déjà B2 n'a pas de sens
-    const other = pool.filter(v => v !== result?.ends[i]);
-    if (new Set(pool).size > 2) pool = other;   // pas deux fois de suite le même, sauf s'il n'y a que deux choix (vrai 50-50)
-    out.push(pool[Math.floor(Math.random() * pool.length)]);
-  });
+  const pick = (i, pool) => {    // pas deux fois de suite le même, sauf un vrai niveau ou s'il n'y a que deux choix
+    if (new Set(pool).size > 2) pool = pool.filter(v => v !== result?.ends[i] || REAL.includes(v));
+    return pool[Math.floor(Math.random() * pool.length)];
+  };
+  // le score d'abord, puis un niveau qui va avec
+  const level = LAST - 2, score = pick(LAST, ends(LAST).filter(v => matches(cfg.stop[level], v)));
+  const out = LINES.map((_, i) => !i ? (cfg.stop[0] === RANDOM ? pickSchool() : cfg.stop[0]) : i === LAST ? score : pick(i, i === level ? ends(i).filter(v => matches(v, score)) : ends(i)));
   // une fois sur deux, en alternance ; une formation choisie dans le menu s'affiche toujours
   cfg.school = cfg.stop[0] !== RANDOM || !cfg.school; save();
   return {ends: out, school: cfg.school};
@@ -325,8 +327,12 @@ function fill() {
   cfg.stop.forEach((v, i) => { const e = $('#stop' + i); if (e) { e.value = v; if (e.selectedIndex < 0) e.value = cfg.stop[i] = RANDOM; } });
   $('#delay').value = cfg.delay; $('#size').value = cfg.size;
 }
-$('#form').addEventListener('input', () => {
+$('#form').addEventListener('input', e => {
   cfg.stop = cfg.stop.map((v, i) => $('#stop' + i)?.value ?? v);
+  if (!matches(cfg.stop[LAST - 2], cfg.stop[LAST])) {   // niveau et score incompatibles : on garde le dernier choisi
+    const i = e.target.id === 'stop' + LAST ? LAST - 2 : LAST;
+    cfg.stop[i] = $('#stop' + i).value = RANDOM;
+  }
   cfg.delay = $('#delay').value; cfg.size = $('#size').value;
   save();
 });
