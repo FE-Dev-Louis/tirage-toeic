@@ -110,14 +110,14 @@ const THEMES = {
 const LINES = [
   {ends: ['TOEIC'], roll: ['TOEFL', 'IELTS', 'Cambridge', 'Linguaskill']},
   {name: 'Niveau', ends: [...REAL, ...REAL, ...REAL, 'Niveau KoutQueKout', 'Niveau KoutQueKout', 'Niveau My tailor is rich', 'Niveau My tailor is rich', 'Niveau Brian is in the kitchen'], roll: [...REAL, 'Niveau C1', ...JOKES]},
-  {name: 'Délai', ends: ['Dans 10 jours', 'Dans 1 mois', 'Dans 3 mois', 'Dans 6 mois'], roll: ['Dans 6 mois', 'Dans 3 mois', 'Dans 1 mois', 'Dans 15 jours', 'Dans 10 jours', 'Dans 7 jours', 'Demain']},
+  {name: 'Délai', ends: ['Dans 3 jours', 'Dans 7 jours'], roll: ['Dans 12 mois', 'Dans 6 mois', 'Dans 3 mois', 'Dans 1 mois', 'Dans 15 jours', 'Dans 10 jours', 'Dans 7 jours', 'Dans 3 jours', 'Demain']},
   {name: 'Score visé', ends: ['785', '850', '850', '900', '900', '950', '950'], roll: ['785', '820', '850', '880', '900', '950', '990']}
 ];
 const LABEL = 'Score visé :', KEY = 'tirage-toeic';
 let cfg = {stop: LINES.map(() => RANDOM), delay: 0, size: 1};
 try {
   const s = JSON.parse(localStorage.getItem(KEY + '-menus')), old = JSON.parse(localStorage.getItem(KEY));
-  if (s?.stop?.length === LINES.length) cfg = {...cfg, ...s, stop: s.stop.map(v => v === 'Niveau Kout Qe Kout' ? 'Niveau KoutQueKout' : /toaster|^Dans (3|7|15) jours$/.test(v) ? RANDOM : v)};  // choix retirés depuis
+  if (s?.stop?.length === LINES.length) cfg = {...cfg, ...s, stop: s.stop.map(v => v === 'Niveau Kout Qe Kout' ? 'Niveau KoutQueKout' : /toaster|^Dans (10 jours|15 jours|\d+ mois)$/.test(v) ? RANDOM : v)};  // choix retirés depuis
   else if (old) { cfg.delay = old.delay ?? 0; cfg.size = old.size ?? 1; }   // réglages de la première version
 } catch {}
 const save = () => { try { localStorage.setItem(KEY + '-menus', JSON.stringify(cfg)); } catch {} };
@@ -242,7 +242,7 @@ function draw() {
     let pool = ends(i);
     if (i === LAST && /\b(B2|C1)\b/.test(out[LAST - 2])) pool = pool.filter(v => !(Number(v) <= 850)).concat(pool.every(v => Number(v) <= 850) ? pool : []);  // viser 785 en étant déjà B2 n'a pas de sens
     const other = pool.filter(v => v !== result?.ends[i]);
-    if (other.length) pool = other;
+    if (new Set(pool).size > 2) pool = other;   // pas deux fois de suite le même, sauf s'il n'y a que deux choix (vrai 50-50)
     out.push(pool[Math.floor(Math.random() * pool.length)]);
   });
   return {ends: out};
