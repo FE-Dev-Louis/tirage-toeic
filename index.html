@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Tirage TOEIC</title>
+<meta name="description" content="Animation plein écran à filmer sur tablette : quatre lignes se tirent au sort l'une après l'autre (test d'anglais, niveau, délai, score visé) avec des tics de roulette, un ding à chaque arrêt et un grand score final en violet surligné de jaune. Le résultat change à chaque lancement. On touche l'écran pour lancer, avec un décompte 3, 2, 1 facultatif, et on peut forcer un résultat avec des menus déroulants. Fond blanc, texte noir. Aussi appelé roulette, randomizer, slot machine, hook vidéo.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<!-- Ajoutée à l'écran d'accueil, la page s'ouvre sans barre d'adresse -->
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Tirage TOEIC">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&display=swap">
+<style>
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:#fff;color:#1c1c22;color-scheme:light;font:500 16px/1.4 Figtree,system-ui,sans-serif;overflow:hidden;-webkit-tap-highlight-color:transparent}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:3px solid #ffcf3f;outline-offset:2px}
+
+/* La scène : mêmes proportions que l'original, bloc un peu au-dessus du centre */
+#stage{--u:min(1vw,1.6vh);position:fixed;inset:0;display:grid;place-content:center;justify-items:center;padding-bottom:13vh;text-align:center;cursor:pointer;user-select:none;-webkit-user-select:none}
+@media(orientation:portrait){#stage{--u:min(1.55vw,1.3vh)}}
+.row{display:flex;align-items:baseline;justify-content:center;gap:.28em;white-space:nowrap;position:relative;font-size:calc(var(--u)*var(--k,1)*var(--fit,1)*3.5);height:1.62em;line-height:1.62;color:#3a3a44}
+.row.top{font-size:calc(var(--u)*var(--k,1)*var(--fit,1)*5.6);font-weight:600;height:1.5em;line-height:1.5;color:#1c1c22}
+.row.goal{height:3.5em;line-height:3.5}
+.goal .slot{font-size:2.6em;font-weight:700;color:#1c1c22;line-height:1}
+.slot{position:relative;display:inline-block}
+.slot span{display:inline-block}
+.hit span:not(.old){color:#6366f1}   /* violet, posé à l'arrêt sur TOEIC et sur le score */
+.slot .old{position:absolute;left:50%;top:0;translate:-50% 0}
+.label{opacity:0}
+.mark{position:absolute;z-index:-1;left:-.35em;right:-.35em;top:50%;height:.62em;background:#ffd54a;border-radius:.12em .3em .2em .25em;transform:scaleX(0) rotate(-.4deg);transform-origin:0 50%}
+.goal{isolation:isolate}
+
+#count{position:fixed;inset:0;display:grid;place-content:center;pointer-events:none;font-weight:700;font-size:min(42vw,52vh);line-height:1;color:#6366f1}
+
+#hint{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:18px;padding:0 16px 13vh;text-align:center;pointer-events:none;font-size:clamp(20px,2.6vw,30px);font-weight:600}
+#hint svg{width:clamp(64px,8vw,96px)}
+.busy #hint,.done #hint{display:none}
+
+#bar{position:fixed;right:16px;bottom:16px;display:flex;gap:8px;transition:opacity .4s}
+.busy #bar{opacity:0;visibility:hidden}
+#bar button,.act{min-height:44px;padding:0 18px;border:1px solid #dcdce2;border-radius:22px;background:#fff;color:#5b5b66;cursor:pointer;white-space:nowrap}
+@media(max-width:480px){#bar{gap:6px;right:12px}#bar button{padding:0 13px;font-size:14px}}
+#again,#same{display:none}.done #again,.done #same{display:block}
+
+dialog{width:min(560px,calc(100vw - 24px));max-height:calc(100% - 24px);border:0;border-radius:20px;padding:22px;color:#1c1c22;background:#fff;box-shadow:0 20px 70px #1c1c2240;overflow-y:auto}
+dialog::backdrop{background:#1c1c2255}
+h1{font-size:24px;line-height:1.1;margin:0 0 14px}
+fieldset{border:0;border-top:1px solid #e6e6ec;margin:0;padding:14px 0;display:grid;gap:10px;grid-template-columns:repeat(2,minmax(0,1fr))}
+fieldset{align-items:end}
+legend{float:left;grid-column:1/-1;font-weight:600;padding:0}
+label{display:grid;gap:4px;font-size:14px;color:#5b5b66}
+input,select{width:100%;height:44px;border:1px solid #cfcfd8;border-radius:10px;padding:0 12px;font-size:16px;color:#1c1c22;background:#fff}
+.check{display:flex;align-items:center;gap:14px;min-height:56px;padding:0 20px;font-size:18px;font-weight:500;color:#1c1c22;cursor:pointer;pointer-events:auto}
+input[type=checkbox]{appearance:none;-webkit-appearance:none;flex:none;width:52px;height:32px;margin:0;padding:3px;border:0;border-radius:16px;background:#c9c9d2;cursor:pointer;transition:background .2s}
+input[type=checkbox]::before{content:"";display:block;width:26px;height:26px;border-radius:50%;background:#fff;transition:transform .2s}
+input[type=checkbox]:checked{background:#6366f1}
+input[type=checkbox]:checked::before{transform:translateX(20px)}
+input[type=range]{padding:0;border:0;accent-color:#1c1c22}
+.foot{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;border-top:1px solid #e6e6ec;padding-top:16px}
+.act.main{background:#1c1c22;color:#fff;border-color:#1c1c22}
+@media(max-width:480px){fieldset{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body>
+<div id="stage" role="button" tabindex="0" aria-label="Lancer le tirage">
+  <div class="row top"><span class="slot"></span></div>
+  <div class="row"><span class="slot"></span></div>
+  <div class="row"><span class="slot"></span></div>
+  <div class="row goal"><i class="mark"></i><span class="label"></span><span class="slot"></span></div>
+</div>
+<div id="count" aria-live="assertive"></div>
+<div id="hint">
+  <svg viewBox="0 0 96 96" aria-hidden="true"><circle cx="48" cy="48" r="48" fill="#ffd54a"/><path d="M39 30.5v35a2.5 2.5 0 0 0 3.8 2.1l28-17.5a2.5 2.5 0 0 0 0-4.2l-28-17.5a2.5 2.5 0 0 0-3.8 2.1z" fill="#1c1c22"/></svg>
+  Touche l'écran pour lancer
+  <label class="check"><input id="three" type="checkbox" role="switch" checked>Afficher le décompte 3, 2, 1</label>
+</div>
+<div id="bar"><button id="same">Refaire le même</button><button id="again">Nouveau tirage</button><button id="open">Régler</button></div>
+
+<dialog id="panel" aria-labelledby="ttl">
+  <h1 id="ttl">Régler le tirage</h1>
+  <form id="form" method="dialog">
+    <div id="fields"></div>
+    <fieldset>
+      <legend>Tournage</legend>
+      <label>Départ après le toucher<select id="delay"><option value="0">Tout de suite</option><option value="1">1 seconde</option><option value="2">2 secondes</option><option value="3">3 secondes</option><option value="5">5 secondes</option></select></label>
+      <label>Taille du texte<input id="size" type="range" min="0.8" max="1.6" step="0.05"></label>
+    </fieldset>
+    <div class="foot"><button type="button" class="act" id="full">Plein écran</button><button class="act main" id="ok">C'est bon</button></div>
+  </form>
+</dialog>
+
+<script>
+{
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+
+/* ---------- Contenu ---------- */
+const RANDOM = 'Au hasard';
+const REAL = ['Niveau A1', 'Niveau A2', 'Niveau B1', 'Niveau B2'];
+const JOKES = ['Niveau Brian is in the kitchen', 'Niveau KoutQueKout', 'Niveau My tailor is rich'];
+/* Autres thèmes possibles pour la ligne du niveau, avec leurs propres mots qui défilent */
+const THEMES = {
+  'Diplôme bloqué': ['Diplôme validé', 'Stage à Londres', 'Échange Erasmus', 'Master refusé', 'Juste pour le CV'],
+  '0 h de révision': ['100 h de révision', '50 h de révision', '20 h de révision', '5 h de révision', '1 h de révision']
+};
+/* Une entrée par ligne. ends = résultats possibles (un mot répété sort plus souvent), roll = mots qui défilent */
+const LINES = [
+  {ends: ['TOEIC'], roll: ['TOEFL', 'IELTS', 'Cambridge', 'Linguaskill']},
+  {name: 'Niveau', ends: [...REAL, ...REAL, ...REAL, 'Niveau KoutQueKout', 'Niveau KoutQueKout', 'Niveau My tailor is rich', 'Niveau My tailor is rich', 'Niveau Brian is in the kitchen'], roll: [...REAL, 'Niveau C1', ...JOKES]},
+  {name: 'Délai', ends: ['Dans 10 jours', 'Dans 1 mois', 'Dans 3 mois', 'Dans 6 mois'], roll: ['Dans 6 mois', 'Dans 3 mois', 'Dans 1 mois', 'Dans 15 jours', 'Dans 10 jours', 'Dans 7 jours', 'Demain']},
+  {name: 'Score visé', ends: ['785', '850', '850', '900', '900', '950', '950'], roll: ['785', '820', '850', '880', '900', '950', '990']}
+];
+const LABEL = 'Score visé :', KEY = 'tirage-toeic';
+let cfg = {stop: LINES.map(() => RANDOM), delay: 0, size: 1};
+try {
+  const s = JSON.parse(localStorage.getItem(KEY + '-menus')), old = JSON.parse(localStorage.getItem(KEY));
+  if (s?.stop?.length === LINES.length) cfg = {...cfg, ...s, stop: s.stop.map(v => v === 'Niveau Kout Qe Kout' ? 'Niveau KoutQueKout' : /toaster|^Dans (3|7|15) jours$/.test(v) ? RANDOM : v)};  // choix retirés depuis
+  else if (old) { cfg.delay = old.delay ?? 0; cfg.size = old.size ?? 1; }   // réglages de la première version
+} catch {}
+const save = () => { try { localStorage.setItem(KEY + '-menus', JSON.stringify(cfg)); } catch {} };
+
+/* ---------- Partition : instants relevés sur la référence, en secondes ----------
+   Dernier instant de chaque ligne = arrêt sur le résultat. */
+const RUNS = [
+  {at: 0,    t: [0,.085,.17,.255,.34,.51,.68,.935,1.19,1.445,1.79]},
+  {at: 2.64, t: [0,.085,.17,.255,.34,.425,.51,.595,.68,.85,1.02,1.28,1.45,1.79,2.13,2.48]},
+  {at: 5.965,t: [0,.09,.175,.26,.345,.43,.515,.685,.855,.94,1.11,1.365,1.625,1.88,2.22,2.56,2.995]},
+  {at: 9.72, t: [0,.085,.175,.255,.345,.43,.515,.6,.685,.855,.94,1.11,1.28,1.45,1.71,1.88,2.135,2.475,2.815,3.16,3.585,4.015]}
+];
+
+const LAST = RUNS.length - 1;  // la ligne du score
+
+/* ---------- Son : tout est synthétisé, aucun fichier ---------- */
+const SR = 44100;
+function tickData() {            // toc de bois sec : 18 ms pleins puis une petite résonance
+  const n = Math.round(SR * .15), d = new Float32Array(n), w = 2 * Math.PI / SR;
+  let lp = 0, seed = 7;
+  for (let i = 0; i < n; i++) {
+    const t = i / SR, body = t < .016 ? 1 : Math.exp(-(t - .016) / .0035), tail = Math.exp(-t / .05);
+    seed = (seed * 16807) % 2147483647; lp += .22 * (seed / 1073741823.5 - 1 - lp);
+    const hit = .62 * Math.sin(516 * w * i) + .6 * Math.sin(1125 * w * i + 1) + .42 * Math.sin(1547 * w * i + 2) + .24 * Math.sin(844 * w * i) + .5 * lp;
+    const ring = .12 * Math.sin(404 * w * i) + .11 * Math.sin(451 * w * i) + .05 * Math.sin(633 * w * i) + .02 * Math.sin(2625 * w * i) + .25 * lp;
+    d[i] = .88 * Math.tanh(1.5 * (hit * body + ring * tail)) * Math.min(1, i / 40) * Math.min(1, (n - i) / 400);
+  }
+  return d;
+}
+function chimeData(notes, gap) { // sinus chaud, tenu 40 ms puis éteint en un quart de seconde
+  const n = Math.round(SR * (gap * (notes.length - 1) + .75)), d = new Float32Array(n);
+  notes.forEach((f, k) => {
+    const o = Math.round(k * gap * SR), last = k === notes.length - 1, tau = last && k ? .095 : last ? .072 : .05, top = last ? .86 : .5;
+    for (let i = 0; o + i < n; i++) {
+      const t = i / SR, p = 2 * Math.PI * f * t;
+      d[o + i] += (Math.sin(p) + .02 * Math.sin(2 * p) + .01 * Math.sin(3 * p)) * Math.min(top, top * 1.86 * Math.exp(-t / tau)) * Math.min(1, i / 130);
+    }
+  });
+  for (let i = 0; i < n; i++) d[i] = (Math.abs(d[i]) < .7 ? d[i] : Math.sign(d[i]) * (.7 + .22 * Math.tanh((Math.abs(d[i]) - .7) / .22))) * Math.min(1, (n - i) / 800);
+  return d;
+}
+const SOUNDS = {tick: tickData(), lock: chimeData([784], 0), count: chimeData([523.25], 0), win: chimeData([523.25, 659.25, 784, 1046.5], .068)};
+let ac, bufs;
+function audio() {
+  if (!ac) {
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch {}  // sonne même en mode silencieux
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+    ac = new AC();
+    bufs = Object.fromEntries(Object.entries(SOUNDS).map(([k, d]) => { const b = ac.createBuffer(1, d.length, SR); b.getChannelData(0).set(d); return [k, b]; }));
+  }
+  return ac;
+}
+function sound(name, when) { const s = ac.createBufferSource(); s.buffer = bufs[name]; s.connect(ac.destination); s.start(when); }
+
+/* ---------- Image ---------- */
+const slots = $$('.slot'), rows = $$('.row'), label = $('.label'), mark = $('.mark');
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+function show(i, text) {
+  const s = slots[i], prev = s.querySelector('span:not(.old)');
+  s.querySelectorAll('.old').forEach(e => e.remove());
+  const el = document.createElement('span'); el.textContent = text;
+  const y = calm.matches ? 0 : .34;
+  if (prev) {
+    prev.className = 'old';
+    prev.animate([{opacity: .8, transform: 'none'}, {opacity: 0, transform: `translateY(${y}em)`}], {duration: 120, easing: 'ease-out', fill: 'forwards'});
+    setTimeout(() => prev.remove(), 125);
+  } else if (i === LAST) label.animate([{opacity: 0}, {opacity: 1}], {duration: 160, fill: 'forwards'});
+  s.append(el);
+  el.animate([{opacity: 0, transform: `translateY(-${y}em)`}, {opacity: 1, transform: 'none'}], {duration: 110, easing: 'cubic-bezier(.2,.8,.3,1)'});
+}
+function pop(i) {
+  if (i === LAST || LINES[i].ends[0] === 'TOEIC') slots[i].classList.add('hit');
+  if (!calm.matches) rows[i].animate([{transform: 'scale(1)'}, {transform: `scale(${i === LAST ? 1.2 : 1.14})`, offset: .3}, {transform: 'scale(1)'}], {duration: 330, easing: 'ease-out'});
+  if (i === LAST) mark.animate([{transform: 'scaleX(0) rotate(-.4deg)'}, {transform: 'scaleX(1) rotate(-.4deg)'}], {duration: 460, delay: 200, easing: 'cubic-bezier(.45,.05,.35,1)', fill: 'forwards'});
+}
+function count(v) {
+  const e = $('#count'); e.textContent = v;
+  if (v && !calm.matches) e.animate([{opacity: 0, transform: 'scale(1.25)'}, {opacity: 1, transform: 'none', offset: .16}, {opacity: 1, transform: 'none', offset: .8}, {opacity: 0, transform: 'scale(.9)'}], {duration: 960, easing: 'ease-out'});
+}
+function clear() {
+  slots.forEach(s => { s.replaceChildren(); s.classList.remove('hit'); });
+  [label, mark].forEach(e => e.getAnimations().forEach(a => a.cancel()));
+}
+function fit() {                 // rétrécit une ligne seulement si son texte le plus long déborde
+  document.body.style.setProperty('--k', cfg.size);
+  label.textContent = LABEL;
+  const c = fit.c ??= document.createElement('canvas').getContext('2d');
+  rows.forEach((r, i) => {
+    r.style.setProperty('--fit', 1);
+    const px = parseFloat(getComputedStyle(r).fontSize), all = [...ends(i), ...list(i)];
+    c.font = `${r.classList.contains('top') ? 600 : 500} ${px}px Figtree, sans-serif`;
+    let w = Math.max(...all.map(t => c.measureText(t).width));
+    if (i === LAST) w = w * 2.8 + c.measureText(LABEL).width + px;
+    r.style.setProperty('--fit', Math.min(1, innerWidth * .9 / w));
+  });
+}
+const REAL_ONLY = 'Vrais niveaux au hasard', JOKES_ONLY = 'Vannes au hasard';
+const list = i => THEMES[cfg.stop[i]] || (cfg.stop[i] === REAL_ONLY ? [...REAL, 'Niveau C1'] : LINES[i].roll);
+function ends(i) {
+  const c = cfg.stop[i];
+  return c === RANDOM ? LINES[i].ends : c === REAL_ONLY ? REAL : c === JOKES_ONLY ? LINES[i].ends.filter(v => JOKES.includes(v)) : [c];
+}
+
+/* ---------- Déroulé ---------- */
+function sequence(i, n, end) {        // mélange sans répétition immédiate, jamais le résultat juste avant l'arrêt
+  const pool = [...new Set([...list(i), end])], out = Array(n);
+  out[n - 1] = end;
+  let bag = [];
+  for (let k = n - 2; k >= 0; k--) {
+    if (!bag.length) bag = pool.slice().sort(() => Math.random() - .5);
+    let j = bag.findIndex(v => v !== out[k + 1]);
+    if (j < 0) { bag = pool.slice().sort(() => Math.random() - .5); j = Math.max(0, bag.findIndex(v => v !== out[k + 1])); }
+    out[k] = bag.splice(j, 1)[0];
+  }
+  return out;
+}
+let result = null;               // dernier tirage, pour ne pas le ressortir et pour « Refaire le même »
+function draw() {
+  const out = [];
+  LINES.forEach((_, i) => {
+    let pool = ends(i);
+    if (i === LAST && /\b(B2|C1)\b/.test(out[LAST - 2])) pool = pool.filter(v => !(Number(v) <= 850)).concat(pool.every(v => Number(v) <= 850) ? pool : []);  // viser 785 en étant déjà B2 n'a pas de sens
+    const other = pool.filter(v => v !== result?.ends[i]);
+    if (other.length) pool = other;
+    out.push(pool[Math.floor(Math.random() * pool.length)]);
+  });
+  return {ends: out};
+}
+let playing = false;
+async function play(same) {
+  if (playing || $('#panel').open) return;
+  playing = true;
+  document.body.className = 'busy';
+  if (same !== true || !result) result = draw();
+  clear(); fit();
+  let live = false;
+  try { if (audio()) { await Promise.race([ac.resume(), new Promise(r => setTimeout(r, 400))]); live = ac.state === 'running'; } } catch {}
+  const now = () => live ? ac.currentTime : performance.now() / 1000;
+  const three = $('#three').checked;   // toujours coché à l'ouverture de la page
+  const go = now() + .08 + Number(cfg.delay), t0 = go + (three ? 3 : 0), cues = [];
+  if (three) {               // 3, 2, 1 : une seconde chacun, puis on efface juste avant le premier mot
+    [3, 2, 1].forEach((v, k) => { if (live) sound('count', go + k); cues.push({at: go + k, i: -1, text: v}); });
+    cues.push({at: t0 - .03, i: -1, text: ''});
+  }
+  RUNS.forEach((run, i) => {
+    const seq = sequence(i, run.t.length, result.ends[i]);
+    run.t.forEach((t, k) => {
+      const at = t0 + run.at + t, end = k === run.t.length - 1;
+      if (live) sound(end ? (i === LAST ? 'win' : 'lock') : 'tick', at);
+      cues.push({at, i, text: seq[k], end});
+    });
+  });
+  // le son sort de l'enceinte avec un léger retard : on décale l'image d'autant
+  const lag = live ? Math.min(.2, ac.outputLatency || ac.baseLatency || 0) : 0;
+  (function frame() {
+    const t = now() - lag;
+    let last = {};
+    while (cues.length && cues[0].at <= t) { const c = cues.shift(); last[c.i] = {...c, end: c.end || last[c.i]?.end}; }
+    for (const c of Object.values(last)) { if (c.i < 0) { count(c.text); continue; } show(c.i, c.text); if (c.end) pop(c.i); }
+    if (cues.length) return setTimeout(frame, 6);
+    setTimeout(() => { playing = false; document.body.className = 'done'; }, 1600);
+  })();
+}
+$('#stage').addEventListener('click', () => play());
+$('#stage').addEventListener('keydown', e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); play(); } });
+$('#again').addEventListener('click', () => play());
+$('#same').addEventListener('click', () => play(true));
+addEventListener('resize', () => { if (!playing) fit(); });
+
+/* ---------- Réglages ---------- */
+const opt = v => `<option>${v}</option>`, group = (n, a) => `<optgroup label="${n}">${a.map(opt).join('')}</optgroup>`;
+const menus = LINES.map((l, i) => {
+  if (!l.name) return '';        // la ligne du test s'arrête toujours sur TOEIC
+  const values = [...new Set(l.ends)];
+  const body = l.name === 'Niveau'
+    ? opt(REAL_ONLY) + opt(JOKES_ONLY) + group('Vrais niveaux', REAL) + group('Vannes', JOKES) + group('Autres idées', Object.keys(THEMES))
+    : values.map(opt).join('');
+  return `<label>${l.name}<select id="stop${i}">${opt(RANDOM)}${body}</select></label>`;
+});
+$('#fields').innerHTML = `<fieldset><legend>S'arrête sur</legend>${menus.join('')}</fieldset>`;
+function fill() {
+  cfg.stop.forEach((v, i) => { const e = $('#stop' + i); if (e) { e.value = v; if (e.selectedIndex < 0) e.value = cfg.stop[i] = RANDOM; } });
+  $('#delay').value = cfg.delay; $('#size').value = cfg.size;
+}
+$('#form').addEventListener('input', () => {
+  cfg.stop = cfg.stop.map((v, i) => $('#stop' + i)?.value ?? v);
+  cfg.delay = $('#delay').value; cfg.size = $('#size').value;
+  save();
+});
+$('#open').addEventListener('click', () => { fill(); $('#panel').showModal(); });
+$('#panel').addEventListener('close', () => { clear(); fit(); document.body.className = ''; });
+$('#full').hidden = !document.documentElement.requestFullscreen;
+$('#full').addEventListener('click', async () => {
+  try { document.fullscreenElement ? await document.exitFullscreen() : await document.documentElement.requestFullscreen(); $('#panel').close(); }
+  catch { $('#full').textContent = 'Plein écran indisponible ici'; }
+});
+fit();
+document.fonts?.ready.then(() => { if (!playing) fit(); });
+}
+</script>
+</body>
+</html>
